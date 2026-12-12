@@ -1,0 +1,87 @@
+<!DOCTYPE html><html lang="ko"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>링월드 · 자유 탐사</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#050e18;color:#f4fbff;overflow:hidden;font:14px -apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;user-select:none;-webkit-user-select:none;--ice:#8bebeb;--amber:#ffc074;--pad:clamp(20px,3.2vw,66px);--mono:'SFMono-Regular',Menlo,Consolas,monospace}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer;transition:background .16s,color .16s;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:0;touch-action:manipulation}
+button:hover{background:#daefff28}button:focus-visible,input:focus-visible{outline:2px solid var(--ice);outline-offset:4px}svg{height:20px;width:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}kbd{font:500 12px var(--mono);height:23px;min-width:23px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;border:1px solid #ffffff60;background:#02131f45;color:white;box-shadow:0 1px 2px #0016}
+#ui{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,#000b19a1,transparent 18%,transparent 67%,#010b179c 92%,#010915dc),radial-gradient(ellipse,transparent 55%,#02091854);text-shadow:0 1px 6px #011327bc}
+#ui button,#ui input,#ui .touch{pointer-events:auto}
+header,footer{display:flex;align-items:center;justify-content:space-between;position:absolute;left:var(--pad);right:var(--pad)}
+header{top:clamp(18px,3.85vh,50px)}
+.brand{display:flex;align-items:center;gap:13px;font:600 clamp(15px,1.25vw,24px) 'Avenir Next',Arial,sans-serif;letter-spacing:.21em}
+.brand svg{height:43px;width:50px}
+nav{display:flex;gap:9px}nav button,.close{background:#081b2b72;border:1px solid #cee6ff45;backdrop-filter:blur(13px);width:42px;height:42px;border-radius:12px}nav button:first-child{width:auto;padding:0 13px;font-weight:600}
+nav kbd{opacity:.85;height:20px;min-width:20px;font-size:11px}
+#comp{position:absolute;width:min(26vw,440px);top:clamp(20px,3.9vh,52px);text-align:center;left:50%;transform:translateX(-50%);font:12px var(--mono);letter-spacing:.08em}
+#tape{height:36px;overflow:hidden;position:relative;mask-image:linear-gradient(90deg,transparent,#000 18% 82%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 18% 82%,transparent)}
+#tape i{position:absolute;top:20px;background:#fff9;width:1px;height:6px}#tape i.major{height:11px;background:#fffe}#tape b{position:absolute;top:-20px;left:0;transform:translateX(-50%);font:500 11px var(--mono)}
+#deg{color:white;font-weight:bold}#deg:before{display:block;content:'';width:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:6px solid var(--amber);margin:-7px auto 4px}
+#dot{position:absolute;top:50%;left:50%;width:4px;height:4px;margin:-2px;background:#fff;border-radius:100%;box-shadow:0 0 3px #0009,0 0 0 5px #00132229;outline:1px solid #fff6;outline-offset:5px}
+footer{bottom:clamp(24px,5vh,62px);align-items:flex-end}
+#mode{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;letter-spacing:.06em;color:var(--ice)}
+#mode svg{height:17px;width:17px}#place{font-size:clamp(24px,2.2vw,38px);font-weight:650;letter-spacing:-.035em;margin:6px 0 11px}
+.data{display:flex;align-items:center;gap:10px;font:14px var(--mono)}.data svg{width:17px;height:17px;opacity:.85}.data span{font:13px -apple-system,sans-serif;color:#c4d6dd}.data i{background:#fff6;width:1px;height:12px;margin:0 5px}
+#board{background:#edffffef;color:#092134;font-weight:700;letter-spacing:-.02em;font-size:16px;gap:12px;border-radius:13px;padding:15px 19px;box-shadow:0 4px 30px #06182a26}
+#board:hover{background:#97f4ef}#board kbd{border:1px solid #0b2d415c;background:transparent;box-shadow:none;color:#092134;font-weight:600;margin-left:6px}
+#tips{position:absolute;left:50%;transform:translateX(-50%);bottom:clamp(27px,5.25vh,66px);display:flex;white-space:nowrap;align-items:center;gap:24px;font-size:13px}
+#tips>span{display:flex;align-items:center;gap:8px}#tips svg{width:18px}
+#throttle{text-align:right;margin-bottom:15px;font:13px var(--mono)}
+#throttle button{font-size:16px;background:#041525a8;border:1px solid #fff6;width:24px;height:24px;border-radius:6px}
+#gear{margin:0 8px;font-weight:600}
+#toast{position:absolute;top:19%;left:50%;transform:translateX(-50%);border-radius:10px;padding:12px 20px;white-space:nowrap;background:#041423c9;transition:opacity .4s;opacity:0;max-width:96vw}
+dialog{color:white;background:linear-gradient(128deg,#0b2131f7,#081320f5);border:1px solid #bbeaff38;backdrop-filter:blur(22px);border-radius:22px;padding:30px 32px;width:min(820px,94vw);box-shadow:0 22px 80px #0006;max-height:91dvh}
+dialog::backdrop{background:#01091287;backdrop-filter:blur(6px)}
+dialog h2{margin:0;letter-spacing:-.035em;font-size:24px}.close{position:absolute;top:21px;right:26px;width:36px;height:36px}
+#help{width:min(570px,94vw)}dialog p{color:#bad0df;font-size:14px;line-height:1.72;word-break:keep-all}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px;padding:18px 0;border-block:1px solid #bddfff26}
+.grid div{display:flex;gap:9px;align-items:center}.grid kbd{min-width:62px}
+.dialogBtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:17px}.dialogBtns button,form button{padding:11px 14px;border-radius:8px;background:#9de3ff16;color:var(--ice);font-weight:600}
+.dialogBtns button:hover,form button:hover,.spots button:hover{background:#8eefff33}
+.mapgrid{display:grid;grid-template-columns:1fr 1.06fr;gap:32px;align-items:center;margin:15px 0}
+#orbit{width:100%;height:auto;stroke:none;cursor:crosshair}#orbit text{fill:#9fb8c6;font:12px var(--mono)}
+.spots{display:grid;gap:5px}.spots button{border-radius:10px;padding:9px 13px;justify-content:flex-start;background:#789bb21c}.spots b{font:12px var(--mono);color:var(--ice);margin-right:5px}.spots small{margin-left:auto;color:#b2c9d7;font-size:12px}.spots svg{width:14px}
+#loc{font:12px var(--mono);text-align:center;color:var(--ice)}
+form{display:flex;align-items:end;gap:13px;padding-top:17px;border-top:1px solid #bddfff33}
+form label{flex:1;min-width:0;line-height:2;color:#b9cdda;font-size:13px}
+input{display:block;font:14px var(--mono);background:#030f1f77;color:#fff;border:1px solid #c0eeff2e;border-radius:8px;padding:10px;width:100%;user-select:auto}
+.touch,[hidden]{display:none!important}
+@media(max-width:1100px){#tips{gap:12px}#tips>span:last-child{display:none}#comp{width:220px;left:47%}}
+@media(max-width:900px){#tips{display:none}#comp{top:78px;left:50%}#tape{height:32px}.mapgrid{gap:12px}.brand{gap:7px}.brand svg{width:36px}nav{gap:5px}nav button{width:35px;height:36px}nav button:first-child{padding:0 9px}nav kbd{display:none}}
+@media(max-width:670px){.mapgrid{grid-template-columns:1fr}#orbit{height:190px}.grid{font-size:12px;gap:12px 8px}.grid div{gap:6px}.grid kbd{min-width:42px}.brand{letter-spacing:.13em;font-size:13px}nav span,#full{display:none}#board{font-size:14px;padding:12px;gap:7px}#board kbd{display:none}#place{font-size:20px}.data{gap:6px;font-size:12px}.data span,.data i{display:none}dialog{padding:22px 16px}form{flex-wrap:wrap;gap:8px}form label{flex-basis:42%}#toast{font-size:12px;top:27%}}
+@media(pointer:coarse){#tips,kbd:not(dialog kbd){display:none}.touch{display:flex!important;position:absolute;bottom:145px;touch-action:none}#stick{width:94px;height:94px;border-radius:50%;background:#071d2e50;border:1px solid #fffa;left:24px;align-items:center;justify-content:center}#knob{width:33px;height:33px;border-radius:100%;background:#fff9}#vertical{right:20px;gap:10px;flex-direction:column;bottom:144px}#vertical button{width:42px;height:42px;border:1px solid #fff8;border-radius:50%;background:#071d2e99;touch-action:none}}
+@media(max-height:530px){#comp{display:none}footer{bottom:16px}#ui .touch{bottom:106px}#place{font-size:18px;margin:3px 0}header{top:9px}#board{padding:10px 12px}#tips{display:none}}
+#ui [hidden]{display:none!important}
+.pilot #dot:before,.pilot #dot:after{position:absolute;content:'';height:1px;background:#e5ffffb5;width:22px;top:2px;left:-35px;box-shadow:0 1px 2px #001a}.pilot #dot:after{left:17px}
+@media(max-width:1280px){.pilot #tips>span:last-child{display:none}}
+@media(max-width:1080px){.pilot #tips{display:none}}
+@media(max-width:740px){.pilot .data{display:grid;gap:4px;grid-template-columns:16px 1fr}.pilot .data b{font-size:11px}.pilot .data i,.pilot .data span{display:none}#throttle{display:flex;white-space:nowrap;justify-content:flex-end}#gear{margin:0 4px;font-size:10px!important}#throttle button{font-size:12px}#ui .touch{bottom:162px}}
+@media(max-height:520px){#ui .touch{bottom:100px}}
+@media(max-width:380px){#ui,body{--pad:12px}#sound{display:none}}
+</style><body><canvas id="view"></canvas><div id="ui"><header><div class="brand"><svg viewBox="0 0 54 44"><g transform="rotate(-32 27 22)"><ellipse cx="27" cy="22" rx="28" ry="8" stroke-width="2"/><path d="M1 19Q-4 30 16 32Q54 35 54 21" stroke-width="1.3"/><circle cx="27" cy="22" r="4.4" fill="#ffc278" stroke="none"/></g><path d="M27 4V13M27 31V40" /></svg>RINGWORLD</div>
+<nav><button id="mapBtn" title="항법 지도 (M)" aria-label="항법 지도"><svg viewBox="0 0 24 24"><path d="M3 5L9 3L15 5L21 3V19L15 21L9 19L3 21ZM9 3V19M15 5V21"/></svg><span>항법 지도</span><kbd>M</kbd></button><button id="sound" title="소리 켜기" aria-label="소리 켜기"></button><button id="info" title="탐사 안내 (?)" aria-label="탐사 안내"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 1 1 4.2 2.5Q12 12.2 12 13.5M12 16.8v.2"/></svg></button><button id="full" title="전체 화면" aria-label="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></svg></button></nav></header>
+<div id="comp"><div id="tape"></div><div id="deg"></div></div><div id="dot"></div><div id="toast" role="status"></div>
+<footer><div><div id="mode"></div><div id="place"></div><div class="data"><svg viewBox="0 0 24 24"><path d="M3 21L10 8L14 14L17 9L22 21ZM3 12V3M1 5L3 3L5 5"/></svg><span>고도</span><b id="height"></b><i></i><svg viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0M12 14L17 9M2 14h2M20 14h2M12 4v2"/><circle cx="12" cy="14" r="1.4"/></svg><span>속도</span><b id="speed"></b></div></div><div><div id="throttle"><button id="minus" title="감속">−</button><button id="gear" style="width:auto;padding:0 8px;font-size:12px" title="자동 속도 복귀"></button><button id="plus" title="가속">+</button></div><button id="board"></button></div></footer>
+<div id="tips"></div><div id="stick" class="touch"><div id="knob"></div></div><div id="vertical" class="touch"><button id="up">↑</button><button id="down">↓</button></div>
+</div><dialog id="map"><button class="close" aria-label="닫기">✕</button>
+<h2>항법 지도</h2><p>목적지를 선택하거나 원 위를 눌러 경도를 지정하세요.</p>
+<div class="mapgrid"><div><svg id="orbit" viewBox="-175 -175 350 350"></svg><div id="loc"></div></div><div id="spots" class="spots"></div></div>
+<form id="warp"><label>경도 (°)<input type="number" step="any" min="0" max="360" id="longitude" required></label><label>중앙선에서 거리 (km)<input type="number" step="any" id="lateral" required></label><button>지표 상공으로 이동 ↗</button></form>
+</dialog>
+<dialog id="help"><button class="close" aria-label="닫기">✕</button><h2>탐사 안내</h2>
+<p>링의 안쪽 면에 서 있습니다. 방위 0°와 180°에서 아치를 따라 올려다보세요. 90°와 270° 방향에는 공기를 가두는 거대한 테두리 벽이 있습니다.</p>
+<div class="grid">
+<div><kbd>WASD</kbd> 이동</div><div><kbd>드래그</kbd> 둘러보기</div>
+<div><kbd>F</kbd> 탑승 · 즉시 착륙</div><div><kbd>Shift</kbd> 달리기 · 가속</div>
+<div><kbd>Space</kbd> 상승</div><div><kbd>C</kbd> 하강</div>
+<div><kbd>휠</kbd> 비행 속도 조절</div><div><kbd>0</kbd> 자동 속도</div>
+<div><kbd>M</kbd> 항법 지도</div><div><kbd>N</kbd> 낮 · 밤 전환</div>
+<div><kbd>Z</kbd> 망원 보기</div><div><kbd>H</kbd> 계기판 숨기기</div>
+<div><kbd>방향키</kbd> 시점 조절</div><div><kbd>R</kbd> 출발지 복귀</div>
+</div>
+<p>우주선은 시선을 따라 비행합니다. 자동 속도에서 상승을 계속하면 고도에 따라 가속합니다. 바다에서는 수면을 따라 이동합니다. 테두리 밖에서 착륙하면 안쪽 지표로 돌아옵니다. 신의 주먹에서는 산기슭에 착륙합니다.</p>
+<p>반지름 152,887,680 km · 폭 1,604,515.968 km<br>벽 높이 1,609.344 km · 그림자판 20개</p>
+<div class="dialogBtns"><button id="night">낮 · 밤 전환</button><button id="zoom">망원 전환</button><button id="quality">화질</button><button id="reset">출발지 복귀</button></div>
+</dialog>
+
+<script>/*APP*/</script><!--
+/*LICENSE*/
+--></body></html>

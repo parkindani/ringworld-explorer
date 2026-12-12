@@ -1,0 +1,5 @@
+node_modules/
+Ringworld.html
+.DS_Store
+.env*
+*.log
