@@ -1,5 +1,5 @@
 const common = `
-uniform sampler2D tex;
+uniform sampler2D tex,relief;
 uniform float time,theta,alt,xpos,phase,high,light;
 uniform vec2 base,offA,offB,offC;
 uniform vec3 scales,eye;
@@ -13,11 +13,14 @@ float day(float a){return smoothstep(-.23,.21,cos(20.*(a-phase)));}
 vec3 macro(vec2 p){
  float c=n(offA+p/scales.x)*.6+n(offB+p/scales.y)*.275+n(offC+p/scales.z)*.125;
  float f=fb(p/17700.+base*vec2(1.,-1.)/17700.);
- c+=.045*(f-.25);
+ vec4 a=texture2D(relief,p/262144.+offC*.05);
+ vec4 b=texture2D(relief,p/1048576.+offB*.1);
+ c+=.045*(f-.25)+.21*(a.r-.54)+.17*(b.a-.5);
  vec3 col=mix(vec3(.024,.135,.24),vec3(.05,.43,.49),smoothstep(.345,.491,c));
  vec3 land=mix(vec3(.15,.34,.24),vec3(.54,.47,.34),smoothstep(.51,.72,c));
  land=mix(land,vec3(.85,.91,.93),smoothstep(.7,.8,c+.14*(f-.45)));
- return mix(col,land,smoothstep(.48,.49,c))*(.67+.61*f);
+ land*=.76+.47*a.g;
+ return mix(col,land,smoothstep(.48,.49,c))*(.69+.57*f);
 }
 `;
 export const skyshader =
@@ -29,9 +32,10 @@ vec3 stars(vec3 d,float freq,float cutoff){
  vec3 p=d*freq; vec3 k=floor(p);vec3 u=fract(p)-.5;
  vec4 h=texture2D(tex,(k.xy+k.z*vec2(37.,115.)+.5)/256.);
  float b=sat((h.x-cutoff)/(1.-cutoff));
- float r=length(u-(h.yzw-.5)*.62);
- float s=exp(-r*r*125.)+.15*exp(-r*r*22.);
- return mix(vec3(.52,.79,1.),vec3(1.,.86,.68),h.y)*s*b*b;
+ float r=length(u-(h.yzw-.5)*.47);
+ float s=exp(-r*r*214.)+.087*exp(-r*r*25.);
+ if(h.x>.985&&freq<100.)s+=.18*exp(-r*r*34.);
+ return mix(vec3(.52,.79,1.),vec3(1.,.86,.68),h.y)*s*b*b*(1.-smoothstep(.19,.267,r));
 }
 vec3 space(vec3 d){
  vec3 a=normalize(vec3(-.41,.88,.21));
@@ -43,27 +47,46 @@ vec3 space(vec3 d){
  vec3 c=vec3(.012,.026,.064)+vec3(.007,.038,.056)*cloud+vec3(.034,.09,.12)*pow(1.-abs(d.y),5.);
  c+=g*mix(vec3(.12,.115,.215),vec3(.065,.225,.294),dust)*(.21+2.3*sq(sat((cloud-.39)*2.2)))*(.35+.83*smoothstep(.25,.73,dust));
  c+=vec3(.79,.54,.36)*pow(g,3.)*max(0.,cloud-.56)*.55;
- c+=stars(d,69.,.86)*1.9+stars(d,170.,.86)*1.25+stars(d,337.,.72)*(.53+g*1.6);
- c+=vec3(.055,.065,.081)*(n(p*590.)-.5)*g;
+ c+=stars(d,69.,.82)*2.67+stars(d,170.,.81)*1.79+stars(d,337.,.68)*(.74+g*1.52)+stars(d,496.,.73)*(.33+g*.69);
+ float lane=texture2D(relief,p*.684+cloud*.072).r;
+ c+=vec3(.057,.058,.069)*(n(p*590.)-.5)*g;
+ c*=1.-.53*pow(g,2.)*smoothstep(.56,.86,dust+lane*.18);
+ c+=g*g*vec3(.096,.071,.117)*smoothstep(.49,.82,cloud*.42+lane*.74);
  return c;
 }
 vec3 ring(vec3 d,float z,float r,float a,float along){
  float u=xpos+d.x*z;
  float ang=theta+along;
  vec2 uv=vec2(u/B,ang*190.);
- float patchy=fb(uv*2.+1.);
- float w=fb(uv*7.+patchy*3.);
+ vec4 terrain=texture2D(relief,uv*.67);
+ vec4 coast=texture2D(relief,uv*2.1+terrain.a*.015);
+ vec4 basin=texture2D(relief,uv*.18);
+ float patchy=fb(uv*1.8+1.)+.33*(terrain.r-.55)+.31*(coast.a-.5)+.22*(basin.a-.5);
+ float w=fb(uv*6.+patchy*1.45);
  float l=day(ang);
- vec3 ocean=mix(vec3(.025,.23,.46),vec3(.15,.74,.83),patchy);
- vec3 c=mix(ocean,mix(vec3(.26,.52,.35),vec3(.88,.76,.5),w),smoothstep(.46,.54,patchy+.26*(w-.5)));
- c=mix(c,vec3(.96,1.,1.),.7*smoothstep(.39,.68,w));
- c=mix(c,vec3(.64,.91,1.),.27+.25*smoothstep(.05,.42,z));
- float rim=smoothstep(.959,1.,abs(u)/B);
- c+=vec3(.23,.39,.43)*rim;
- float city=smoothstep(.55,.71,n(uv*28.))*smoothstep(.4,.54,patchy)*(1.-smoothstep(.54,.65,patchy));
- vec3 dark=c*vec3(.12,.23,.33)+city*vec3(1.,.55,.2)*.58;
- dark+=vec3(.04,.16,.27)*rim;
- c=mix(dark,c,l);
+ float scale=smoothstep(.015,.25,z);
+ vec3 ocean=mix(vec3(.006,.089,.226),vec3(.05,.395,.58),smoothstep(.21,.49,patchy));
+ ocean+=vec3(.04,.42,.34)*smoothstep(.438,.517,patchy);
+ vec3 land=mix(vec3(.06,.273,.188),vec3(.85,.72,.46),smoothstep(.27,.63,w-.34*(terrain.a-.5)));
+ land*=.68+.62*terrain.g;
+ float snow=smoothstep(.63,.77,patchy*.53+terrain.r*.54+.24*(coast.a-.5));
+ land=mix(land,vec3(.86,.94,1.),snow);
+ vec3 c=mix(ocean,land,smoothstep(.495,.517,patchy));
+ float ice=smoothstep(.73,.94,coast.a+.18*(w-.39));
+ c=mix(c,vec3(.947,.976,1.),.62*ice);
+ c=mix(c,vec3(.58,.87,1.),.116+.23*scale);
+ float rim=smoothstep(.968,1.,abs(u)/B);
+ c+=vec3(.27,.48,.51)*rim;
+ float city=smoothstep(.52,.72,n(uv*28.))*smoothstep(.37,.52,patchy)*(1.-smoothstep(.51,.69,patchy));
+ vec3 dark=c*vec3(.14,.25,.38)+city*vec3(1.,.64,.31)*.92;
+ dark+=vec3(.05,.21,.32)*rim;
+ // At grazing angles many thousands of kilometers fit in a single row.
+ // Limit the contrast of surface detail beyond the resolving power of a pixel.
+ float footprint=length(fwidth(uv));
+ float unresolved=smoothstep(.23,1.32,footprint);
+ float grazing=(1.-smoothstep(.004,.068,abs(d.y)))*(1.-smoothstep(.10,.28,z));
+ vec3 avg=mix(vec3(.056,.141,.21),vec3(.429,.693,.742),l);
+ c=mix(mix(dark,c,l),avg,max(.73*grazing,.72*unresolved));
  if(z<.00014)c=mix(lit(macro(vec2(d.x,-d.z)*z*R)),c,smoothstep(.000003,.00014,z));
  if(r-d.y*z>0.&&abs(along)<.00001&&alt<0.)c=vec3(.078,.115,.16);
  return c;
@@ -89,7 +112,7 @@ void main(){
  float along=atan(-d.z*z,r-d.y*z);
  float aa=clamp(fwidth(ed)*.57,.00000005,.0012);
  float glow=exp(-abs(ed)*155.)*(.3+.7*day(theta+along));
- c+=vec3(.047,.198,.255)*glow;
+ c+=vec3(.039,.169,.226)*glow;
  if(ed<aa){
   c=mix(c,ring(d,z,r,A,along),1.-smoothstep(-aa,aa,ed));nearest=z;
  }
@@ -122,50 +145,71 @@ export const vert = `
 #include <common>
 #include <logdepthbuf_pars_vertex>
 
-varying vec3 pos;
-void main(){pos=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+varying vec3 pos,geomNormal;
+void main(){geomNormal=normal;pos=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
 #include <logdepthbuf_vertex>
 }`;
 export const landshader =
   common +
   `
-varying vec3 pos;
-uniform sampler2D shadowTex;
+varying vec3 pos,geomNormal;
+uniform sampler2D shadowTex,farShade;uniform mat4 farShadowMat;
 uniform mat4 shadowMat;
 uniform float doShade;
 float shade(vec3 p){
  if(doShade<.5)return 1.;
  vec3 v=(shadowMat*vec4(p,1.)).xyz*.5+.5;
  float edge=max(abs(v.x-.5),abs(v.y-.5));
- if(edge>.49)return 1.;
+ vec3 farUV=(farShadowMat*vec4(p,1.)).xyz*.5+.5;
+ float distant=0.;
+ if(edge>.30&&max(abs(farUV.x-.5),abs(farUV.y-.5))<.499){
+  for(int i=0;i<2;i++)for(int j=0;j<2;j++){
+   float dep=texture2D(farShade,farUV.xy+(vec2(float(i),float(j))-.5)/2048.).r;
+   distant+=smoothstep(.00024,.00058,farUV.z-dep);
+  }
+  distant*=.176*(1.-smoothstep(.37,.49,max(abs(farUV.x-.5),abs(farUV.y-.5))));
+ }
+ if(edge>.49)return 1.-distant;
  float q=0.;
  for(int i=-1;i<2;i++)for(int j=-1;j<2;j++){
   float dep=texture2D(shadowTex,v.xy+vec2(float(i),float(j))/2048.).r;
   q+=smoothstep(.00029,.00076,v.z-dep);
  }
- return 1.-.074*q*(1.-smoothstep(.38,.49,edge));
+ return 1.-mix(.074*q,distant,smoothstep(.31,.49,edge));
 }
 #include <logdepthbuf_pars_fragment>
 void main(){
 #include <logdepthbuf_fragment>
 
  if(abs(xpos+pos.x/R)>B||pos.y<-.2)discard;
- vec3 normal=normalize(cross(dFdx(pos),dFdy(pos)));
- float slope=1.-normal.y,dist=length(pos-eye);
- vec2 p=(pos.xz+base)+pos.y*vec2(.44,.67);
- float b=fb(p/128.),f=mix(fb(p/8.),.47,smoothstep(180.,1300.,dist)),g=n(p*16.),h=pos.y;
- float stone=smoothstep(.084,.26,slope+.24*(b-.5)+.2*(f-.5));
- float veins=mix(fb(p*vec2(.19,.055)+h*.28),fb(p/74.),smoothstep(90.,880.,dist));
- stone=mix(stone,sat(stone+.43*(veins-.45)),smoothstep(14.,52.,dist));
- vec3 grass=mix(vec3(.027,.136,.126),vec3(.71,.63,.21),sat(1.35*b+.48*f-.375));
- vec3 rock=mix(vec3(.105,.158,.21),vec3(.46,.473,.43),sat(.48*b+.62*f-.175));
+ vec3 smoothN=normalize(geomNormal);
+ float dist=length(pos-eye), h=pos.y;
+ vec2 p=pos.xz+base;
+ vec2 st=p+vec2(.61,.83)*h;
+ vec4 cliff=texture2D(relief,st/256.);
+ vec4 detail=texture2D(relief,st/32.+cliff.a*.023);
+ vec4 grit=texture2D(relief,st/4.);
+ vec4 rockfield=texture2D(relief,(p+vec2(.47,1.41)*h)/1024.);
+ float b=n(p/134.)*.55+cliff.a*.45;
+ float slope=1.-smoothN.y;
+ float stone=smoothstep(.08,.265,slope+.32*(b-.5)+.29*(detail.r-.52)+.12*(grit.a-.5));
+ float elevation=h+146.*(rockfield.r-.5)+125.*(cliff.r-.45)+60.*(detail.a-.5);
+ float snow=smoothstep(350.,457.,elevation-656.*slope-150.*(rockfield.r-.5)-96.*(cliff.a-.5));
+ vec2 bump=(cliff.gb-.5)*.72+(detail.gb-.5)*.5+(grit.gb-.5)*.42;
+ vec3 nrm=normalize(smoothN+vec3(bump.x,.0,bump.y)*mix(.25,1.19,stone)*(1.-.68*snow));
+ vec3 grass=mix(vec3(.037,.153,.122),vec3(.77,.68,.29),smoothstep(.11,.87,b*.73+.27*detail.a));
+ vec3 rock=mix(vec3(.076,.113,.153),vec3(.58,.55,.499),smoothstep(.29,.85,cliff.r*.52+detail.r*.27+rockfield.a*.21));
+ float distantPines=smoothstep(565.,1120.,dist)*(1.-smoothstep(245.,355.,h))*smoothstep(2.,25.,h)*smoothstep(.34,.64,rockfield.r+.23*(detail.a-.5));
+ grass=mix(grass,vec3(.051,.175,.128)*(.56+detail.g),.91*distantPines);
  vec3 col=mix(grass,rock,stone);
- col=mix(vec3(.84,.727,.51),col,smoothstep(.6,4.,h+1.2*f));
- col=mix(col,vec3(.81,.89,.99),smoothstep(320.,550.,h-320.*slope+130.*b+85.*veins));
- float bright=max(0.,dot(normal,normalize(vec3(-.74,.84,-.46))));
+ col=mix(vec3(.84,.742,.58),col,smoothstep(.85,3.9,h+1.8*detail.a));
+ col=mix(col,vec3(.685,.785,.857),snow);
+ float bright=max(0.,dot(nrm,normalize(vec3(-.85,.75,-.41))));
  float ao=shade(pos);
- col*=vec3(.29,.435,.61)*(.62+.38*ao)+vec3(.82,.685,.515)*bright*ao;
- col*=.49+.39*veins+.31*f+.26*b+.16*(g-.5)*(1.-smoothstep(9.,100.,dist));
+ col*=vec3(.23,.37,.565)*(.71+.29*ao)+vec3(1.03,.882,.651)*bright*ao;
+ float modulation=.38*cliff.r+.34*detail.r+.38*grit.a+.31*rockfield.r;
+ col*=mix(.24+modulation,.52+.56*modulation,snow);
+ col+=snow*.037*pow(bright,6.);
  col=mix(col,macro(pos.xz*vec2(1.,-1.)),smoothstep(60000.,400000.,dist));
  gl_FragColor=vec4(lit(col),1.);
 }`;
@@ -173,7 +217,7 @@ export const seashader =
   common +
   `
 varying vec3 pos;
-uniform sampler2D reflectMap;uniform vec2 pixels;uniform float wet;
+uniform sampler2D reflectMap,bathy;uniform vec3 bathyTransform;uniform vec2 pixels;uniform float wet;
 #include <logdepthbuf_pars_fragment>
 void main(){
 #include <logdepthbuf_fragment>
@@ -181,22 +225,41 @@ void main(){
  if(abs(xpos+pos.x/R)>B)discard;
  vec3 d=normalize(pos-eye);float dist=length(pos-eye);
  vec2 p=pos.xz+base;
- float f=fb(p/128.);
- vec2 uv=p*vec2(.48,2.);
- float a=fb(uv*.38+vec2(.16,.28)*time),b=fb(uv+vec2(-.3,.31)*time);
- vec3 c=mix(vec3(.025,.23,.35),vec3(.014,.62,.59),sat(f*1.3+.3-abs(pos.z)*.0016));
- float wave=(a*.58+b*.42-.5)*(1.-smoothstep(190.,690.,dist));
- c+=vec3(.07,.28,.31)*wave;
- c=mix(c,vec3(.018,.11,.2)+a*.055,pow(1.+d.y,4.));
- float m=abs(d.x+wave*.29);
- float width=min(.034,.00262/max(.005,-d.y));
+ vec2 current=vec2(.013,.024)*time;
+ vec4 a=texture2D(relief,p*vec2(.006,.013)+current*.12);
+ vec4 b=texture2D(relief,p*vec2(.026,.048)-current*.38+a.gb*.005);
+ vec4 ripples=texture2D(relief,p*vec2(.094,.19)+current*.82+b.gb*.003);
+ vec2 slopes=((a.gb-.5)*.42+(b.gb-.5)*.74+(ripples.gb-.5)*.44);
+ float fade=1.-smoothstep(75.,630.,dist);
+ vec3 normal=normalize(vec3(slopes.x*.16,1.,slopes.y*.21));
+ float fresnel=.095+.79*pow(1.-sat(dot(-d,normal)),5.);
+ float f=texture2D(relief,p/512.).r;
+ vec3 c=mix(vec3(.012,.134,.22),vec3(.004,.601,.59),sat(f*.86+.82-dist*.0048));
+ c*=.94+.45*slopes.y+.18*(b.r-.5);
+ vec4 swell=texture2D(relief,p/4096.+current*.012);
+ vec4 shelf=texture2D(relief,p/16384.);
+ vec3 deep=mix(vec3(.012,.083,.163),vec3(.025,.289,.343),smoothstep(.29,.89,.39*swell.r+.61*shelf.r));
+ c=mix(c,deep,smoothstep(220.,790.,dist));
+ if(bathyTransform.z>0.){
+  vec2 local=(vec2(pos.x,-pos.z)+bathyTransform.xy)*bathyTransform.z;
+  float coverage=1.-smoothstep(.34,.48,max(abs(local.x),abs(local.y)));
+  vec2 depth=texture2D(bathy,local+.5).rg;
+  float metres=max(depth.g*128.,2.*depth.r-1.);
+  float shallows=coverage*exp(-metres*.065);
+  vec3 lagoon=mix(vec3(.021,.615,.621),vec3(.46,.84,.734),exp(-metres*.22));
+  c=mix(c,lagoon*(.74+.4*a.a+.31*slopes.y),shallows*.79);
+  float breaker=smoothstep(.42,.7,b.r+.31*ripples.a+.08*sin(5.*metres-time*1.4));
+  c=mix(c,vec3(.77,.92,.889),coverage*exp(-metres*.93)*(.28+.71*breaker));
+ }
  if(wet>.5){
- vec2 st=gl_FragCoord.xy/pixels;
- vec2 bend=vec2((a-b)*.043,wave*.145)*clamp(220./dist,.05,1.);
- vec3 ref=texture2D(reflectMap,vec2(st.x,1.-st.y)+bend).rgb;
- c=mix(c,ref,sat(.085+.82*pow(1.+d.y,7.))*(1.-smoothstep(500.,850.,high)));
-}
- c+=vec3(.7,.87,.84)*smoothstep(.14,.34,wave)*(1.-smoothstep(150.,550.,dist));
+  vec2 st=gl_FragCoord.xy/pixels;
+  vec2 bend=slopes*vec2(.045,.104)*(.18+.82*fade);
+  vec3 ref=texture2D(reflectMap,clamp(vec2(st.x,1.-st.y)+bend,.001,.999)).rgb;
+  c=mix(c,ref,fresnel*(1.-smoothstep(650.,3500.,high)));
+ }
+ float shine=smoothstep(.109,.32,slopes.y+.37*slopes.x);
+ c+=vec3(.73,.936,1.)*(shine*shine+.1*shine)*fade;
+ c+=vec3(.031,.073,.079)*pow(max(0.,-d.y),4.0)*(.54+.79*swell.a);
  c=mix(c,macro(pos.xz*vec2(1.,-1.)),smoothstep(60000.,400000.,dist));
  gl_FragColor=vec4(lit(c),1.);
 }`;

@@ -134,7 +134,10 @@ function hill(x, s) {
       -62,
       Math.min(b, 25 + Math.max(0, -s - 100) * 0.065 + f * 12 + d * 4),
     );
-    let land = Math.max(lake, mountain);
+    const erosion =
+      (noise(x / 97 + s / 69, s / 166) - 0.5) * 27 +
+      (noise(x / 35, s / 28) - 0.5) * 9;
+    let land = Math.max(lake, mountain + erosion * smooth(48, 250, r));
     h = mix(land, h, smooth(2800, 6500, r));
   }
   if (s > 800)
@@ -178,6 +181,61 @@ for (let [k, v] of Object.entries({
   scales: new V(L, M, N),
 }))
   uni[k] = { value: v };
+// Tileable relief: a ridged height map with derivatives and a separate grain channel.
+// Generate mip levels once, so remote slopes and waves filter continuously with distance.
+function reliefMap() {
+  const n = 512,
+    field = new Float32Array(n * n),
+    out = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let j = x + n * y,
+        sum = 0,
+        grain = 0;
+      for (let k = 0; k < 7; k++) {
+        const freq = 8 << k,
+          scale = freq / n,
+          amp = 0.3 * Math.pow(0.68, k);
+        const a = x * scale,
+          b = y * scale,
+          ix = Math.floor(a),
+          iy = Math.floor(b);
+        const val = (i, l) =>
+          bytes[
+            ((((i % freq) + 43 * k) & 255) +
+              (((l % freq) + 7 * k) & 255) * 256) *
+              4 +
+              2
+          ] / 255;
+        const value = mix(
+          mix(val(ix, iy), val(ix + 1, iy), a - ix),
+          mix(val(ix, iy + 1), val(ix + 1, iy + 1), a - ix),
+          b - iy,
+        );
+        sum += amp * (1 - Math.abs(value * 2 - 1));
+        grain += (value - 0.5) * (k + 1) * 0.044;
+      }
+      field[j] = sum;
+      out[j * 4] = 255 * sat(sum);
+      out[j * 4 + 3] = 255 * sat(0.5 + grain);
+    }
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const j = x + n * y,
+        read = (x, y) => field[(x & 511) + n * (y & 511)];
+      out[j * 4 + 1] = 255 * sat(0.5 + (read(x - 1, y) - read(x + 1, y)) * 4.1);
+      out[j * 4 + 2] = 255 * sat(0.5 + (read(x, y - 1) - read(x, y + 1)) * 4.1);
+    }
+  const m = new T.DataTexture(out, n, n);
+  m.wrapS = m.wrapT = T.RepeatWrapping;
+  m.magFilter = T.LinearFilter;
+  m.minFilter = T.LinearMipmapLinearFilter;
+  m.generateMipmaps = true;
+  m.anisotropy = 4;
+  m.needsUpdate = true;
+  return m;
+}
+uni.relief = { value: reliefMap() };
 const refl = new T.WebGLRenderTarget(960, 600),
   mirrorCam = cam.clone();
 uni.reflectMap = { value: refl.texture };
@@ -193,9 +251,9 @@ const mat = (vs, fs, opts = {}) =>
 const sky = new T.Mesh(
   new T.PlaneGeometry(2, 2),
   mat(
-    "varying vec2 v; void main(){v=position.xy;gl_Position=vec4(position.xy,0.,1.);}",
+    "varying vec2 v; void main(){v=position.xy;gl_Position=vec4(position.xy,1.,1.);}",
     skyshader,
-    { depthWrite: false, depthTest: false },
+    { depthWrite: false, depthTest: true },
   ),
 );
 sky.frustumCulled = false;
@@ -221,6 +279,14 @@ const shadeCam = new T.OrthographicCamera(-82, 82, 82, -82, 1, 430),
 uni.shadowTex = { value: shadeTarget.depthTexture };
 uni.shadowMat = { value: new T.Matrix4() };
 uni.doShade = { value: 0 };
+const distant = new T.WebGLRenderTarget(2048, 2048);
+distant.depthTexture = new T.DepthTexture(2048, 2048, T.UnsignedIntType);
+const farCam = new T.OrthographicCamera(-580, 580, 580, -580, 1, 3600);
+uni.farShade = { value: distant.depthTexture };
+uni.farShadowMat = { value: new T.Matrix4() };
+let farX = Infinity,
+  farS = Infinity,
+  farY = 0;
 let lastX = Infinity,
   lastS = Infinity,
   lastY = 0,
@@ -228,7 +294,7 @@ let lastX = Infinity,
 function shadow() {
   uni.doShade.value = H < 3400 && quality !== 2 && H >= 0 ? 1 : 0;
   if (!uni.doShade.value) {
-    lastX = Infinity;
+    lastX = farX = Infinity;
     return;
   }
   if (
@@ -248,10 +314,24 @@ function shadow() {
     renderer.setRenderTarget(shadeTarget);
     renderer.clear();
     renderer.render(scene, shadeCam);
+    if (Math.hypot(farX - X, farS - S, farY - H) > 140) {
+      farX = X;
+      farS = S;
+      farY = H;
+      farCam.position.set(-590, H + 1410, -337);
+      farCam.lookAt(0, H, 0);
+      farCam.updateMatrixWorld();
+      renderer.setRenderTarget(distant);
+      renderer.clear();
+      renderer.render(scene, farCam);
+    }
     renderer.setRenderTarget(null);
     scene.overrideMaterial = null;
     sea.visible = was;
   }
+  uni.farShadowMat.value
+    .multiplyMatrices(farCam.projectionMatrix, farCam.matrixWorldInverse)
+    .multiply(new T.Matrix4().makeTranslation(X - farX, 0, farS - S));
   uni.shadowMat.value
     .multiplyMatrices(shadeCam.projectionMatrix, shadeCam.matrixWorldInverse)
     .multiply(new T.Matrix4().makeTranslation(X - lastX, 0, lastS - S));
@@ -322,7 +402,7 @@ function ground() {
     sea.visible = false;
     return;
   }
-  const size = 40,
+  const size = 72,
     side = 2 * size + 1;
   for (let j = 0; j < 16; j++) {
     let step = 2 ** (j - 1),
@@ -333,7 +413,12 @@ function ground() {
       let attr = new T.BufferAttribute(new Float32Array(side * side * 3), 3),
         geo = new T.BufferGeometry();
       geo.setAttribute("position", attr);
+      geo.setAttribute(
+        "normal",
+        new T.BufferAttribute(new Float32Array(side * side * 3), 3),
+      );
       let mesh = new T.Mesh(geo, landmat);
+      mesh.layers.enable(3);
       mesh.frustumCulled = false;
       scene.add(mesh);
       o = rings[j] = { mesh, attr };
@@ -376,6 +461,23 @@ function ground() {
             continue;
           idx.push(k, k + 1, k + side, k + 1, k + side + 1, k + side);
         }
+      const normals = o.mesh.geometry.attributes.normal,
+        h = o.attr.array;
+      for (let v = 0; v < side * side; v++) {
+        const col = v % side,
+          row = Math.floor(v / side),
+          id = 3 * v + 1;
+        let a =
+          (h[col ? id - 3 : id] - h[col === side - 1 ? id : id + 3]) /
+          ((col > 0 && col < side - 1 ? 2 : 1) * step);
+        let b =
+          (h[row === side - 1 ? id : id + 3 * side] -
+            h[row ? id - 3 * side : id]) /
+          ((row > 0 && row < side - 1 ? 2 : 1) * step);
+        let l = 1 / Math.sqrt(1 + a * a + b * b);
+        normals.setXYZ(v, a * l, l, b * l);
+      }
+      normals.needsUpdate = true;
       o.attr.needsUpdate = true;
       if (!o.mesh.geometry.index)
         o.mesh.geometry.setIndex(
@@ -392,6 +494,74 @@ function ground() {
   sea.visible = H < 450000 && Math.abs(X) < B + 580000;
   sea.scale.setScalar(1150000);
   sea.position.y = 0;
+}
+// The seafloor is sampled from the actual terrain grids. Only those grids
+// participate in this pass, and the map follows the observer in large steps.
+const bottomTarget = new T.WebGLRenderTarget(1024, 1024, {
+  depthBuffer: false,
+});
+const bottomCamera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 20000);
+const bottomMaterial = new T.ShaderMaterial({
+  side: T.DoubleSide,
+  vertexShader: `
+ varying float depth;
+ void main(){
+  vec4 p=modelMatrix*vec4(position,1.);
+  depth=-p.y;
+  gl_Position=projectionMatrix*viewMatrix*p;
+ }`,
+  fragmentShader: `
+ varying float depth;
+ void main(){
+  float v=clamp(depth*.5+.5,0.,1.);
+  gl_FragColor=vec4(v, clamp(depth/128.,0.,1.),0.,1.);
+ }`,
+});
+bottomCamera.layers.set(3);
+bottomCamera.up.set(0, 0, -1);
+uni.bathy = { value: bottomTarget.texture };
+uni.bathyTransform = { value: new V() };
+let bx = Infinity,
+  bs = Infinity,
+  extent = 0;
+function seafloor() {
+  if (!sea.visible || H > 12000 || quality === 2) {
+    uni.bathyTransform.value.z = 0;
+    return;
+  }
+  let distance = 2 ** Math.ceil(Math.log2(Math.max(512, H * 6)));
+  if (extent != distance || Math.hypot(X - bx, S - bs) > distance * 0.21) {
+    bx = X;
+    bs = S;
+    extent = distance;
+    bottomCamera.left = bottomCamera.bottom = -extent;
+    bottomCamera.right = bottomCamera.top = extent;
+    bottomCamera.position.set(0, 10000, 0);
+    bottomCamera.lookAt(0, 0, 0);
+    bottomCamera.updateProjectionMatrix();
+    scene.overrideMaterial = bottomMaterial;
+    renderer.setRenderTarget(bottomTarget);
+    renderer.clear();
+    renderer.render(scene, bottomCamera);
+    renderer.setRenderTarget(null);
+    scene.overrideMaterial = null;
+  }
+  uni.bathyTransform.value.set(X - bx, S - bs, 0.5 / extent);
+}
+
+// Reflection waves animate every frame. While the view is still, the reflected
+// landscape changes slowly, so reuse its texture between foliage updates.
+let lastMirror = null;
+function mirrorDirty() {
+  const frame = [X, S, H, yaw, pitch, cam.fov, flight, uni.light.value];
+  if (
+    lastMirror &&
+    t - lastMirror.time < 0.1 &&
+    frame.every((v, i) => lastMirror.view[i] === v)
+  )
+    return false;
+  lastMirror = { time: t, view: frame };
+  return true;
 }
 function render() {
   let aspect = innerWidth / innerHeight;
@@ -426,8 +596,9 @@ function render() {
   ground();
   detail();
   shadow();
-  uni.wet.value = sea.visible && H >= 0 && H < 850 && Math.abs(X) < B ? 1 : 0;
-  if (uni.wet.value) {
+  seafloor();
+  uni.wet.value = sea.visible && H >= 0 && H < 3500 && Math.abs(X) < B ? 1 : 0;
+  if (uni.wet.value && mirrorDirty()) {
     mirrorCam.copy(cam);
     mirrorCam.position.y = -H;
     mirrorCam.rotation.x = -pitch;
@@ -436,35 +607,37 @@ function render() {
     sea.visible = false;
     renderer.setRenderTarget(refl);
     renderer.clear();
-    renderer.render(skyScene, spaceCam);
     renderer.render(scene, mirrorCam);
+    renderer.render(skyScene, spaceCam);
     uni.rot.value.setFromMatrix4(cam.matrixWorld);
     sea.visible = true;
     renderer.setRenderTarget(null);
   }
   renderer.clear();
-  renderer.render(skyScene, spaceCam);
   renderer.render(scene, cam);
+  renderer.render(skyScene, spaceCam);
 }
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  renderer.setPixelRatio(
+  lastMirror = null;
+  renderer.setDrawingBufferSize(
+    innerWidth,
+    innerHeight,
     Math.min(
-      quality === 1 ? Math.max(1.5, devicePixelRatio) : devicePixelRatio,
+      quality === 1 ? Math.max(1.67, devicePixelRatio) : devicePixelRatio,
       Math.sqrt(
-        [3600000, 7000000, 1300000][quality] / (innerWidth * innerHeight),
+        [4100000, 8460000, 1300000][quality] / (innerWidth * innerHeight),
       ),
     ),
   );
   renderer.getDrawingBufferSize(uni.pixels.value);
   refl.setSize(
-    Math.floor(uni.pixels.value.x * 0.59),
-    Math.floor(uni.pixels.value.y * 0.59),
+    Math.floor(uni.pixels.value.x * (quality === 1 ? 0.74 : 0.53)),
+    Math.floor(uni.pixels.value.y * (quality === 1 ? 0.74 : 0.53)),
   );
 }
 window.addEventListener("resize", resize);
 const ship = craft(scene);
-const plant = nature(scene, hill, rng);
+const plant = nature(scene, hill, rng, uni.relief);
 function detail() {
   ship(
     padX - X,
@@ -805,6 +978,7 @@ $("quality").onclick = () => {
   quality = (quality + 1) % 3;
   resize();
   qualityLabel();
+  render();
 };
 qualityLabel();
 let aud,
@@ -872,6 +1046,11 @@ $("sound").onclick = () => {
 window.addEventListener("keydown", (e) => {
   let k = e.code;
   if (paused) {
+    if (k === "Escape") {
+      e.preventDefault();
+      close();
+      return;
+    }
     if (k === "KeyM" && e.target.tagName !== "INPUT") close();
     return;
   }

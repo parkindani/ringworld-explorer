@@ -3,7 +3,7 @@ export function craft(scene) {
   const group = new T.Group();
   scene.add(group);
   const palette = [
-    0xedece1, 0x243043, 0xff5c18, 0x0b2036, 0x8c9aa3, 0x0f161f, 0x64ffff,
+    0xe2e6e8, 0x243043, 0xff5c18, 0x0b2036, 0x8c9aa3, 0x0f161f, 0x64ffff,
     0xffae36,
   ];
   const materials = palette.map((c, i) =>
@@ -11,9 +11,9 @@ export function craft(scene) {
       ? new T.MeshBasicMaterial({ color: c })
       : new T.MeshStandardMaterial({
           color: c,
-          roughness: i === 3 ? 0.14 : 0.46,
-          metalness: i === 3 ? 0.48 : 0.19,
-          flatShading: true,
+          roughness: i === 3 ? 0.095 : 0.298,
+          metalness: i === 3 ? 0.48 : 0.28,
+          flatShading: false,
           side: T.DoubleSide,
         }),
   );
@@ -24,7 +24,10 @@ export function craft(scene) {
     gradient = envctx.createLinearGradient(0, 0, 0, 512);
   for (let [k, v] of [
     [0, "#051023"],
-    [0.28, "#306695"],
+    [0.17, "#0a2548"],
+    [0.32, "#68abde"],
+    [0.345, "#acdffe"],
+    [0.37, "#2d6aa9"],
     [0.42, "#c0fbff"],
     [0.48, "#5493be"],
     [0.49, "#0c1526"],
@@ -42,7 +45,7 @@ export function craft(scene) {
   envtex.colorSpace = T.SRGBColorSpace;
   scene.environment = envtex;
   scene.environmentIntensity = 0.5;
-  materials[3].color.set(0x246283);
+  materials[3].color.set(0x17567c);
   materials[3].metalness = 0.76;
   materials[3].envMapIntensity = 1.65;
   const add = (g, i, x = 0, y = 0, z = 0) => {
@@ -56,32 +59,32 @@ export function craft(scene) {
     o.rotation.z = angle;
     return o;
   }
+  // Rounded superellipse sections with shared normals, including across
+  // paint boundaries. Build a separate material group for every hull band.
   function shell(rows, mats) {
-    let rings = rows.map(([x, y, w, h]) =>
-      [
-        [-0.58, 1],
-        [0.58, 1],
-        [1, 0.4],
-        [1, -0.47],
-        [0.62, -1],
-        [-0.62, -1],
-        [-1, -0.47],
-        [-1, 0.4],
-      ].map(([u, v]) => [x, y + v * h, w * u]),
-    );
-    for (let k = 1; k < rings.length; k++) {
-      let buf = [],
-        a = rings[k - 1],
-        b = rings[k];
-      for (let i = 0; i < 8; i++) {
-        let j = (i + 1) % 8;
-        buf.push(...a[i], ...a[j], ...b[i], ...b[i], ...a[j], ...b[j]);
+    let pos = [],
+      indices = [],
+      g = new T.BufferGeometry();
+    const samples = 48,
+      curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.73);
+    rows.forEach(([x, y, w, h], k) => {
+      for (let j = 0; j < samples; j++) {
+        let angle = (2 * Math.PI * j) / samples,
+          u = curve(Math.sin(angle)),
+          v = curve(Math.cos(angle));
+        pos.push(x, y + v * h, w * u);
+        if (!k) continue;
+        let a = (k - 1) * samples + j,
+          b = (k - 1) * samples + ((j + 1) % samples);
+        indices.push(a, b, a + samples, a + samples, b, b + samples);
       }
-      let geo = new T.BufferGeometry();
-      geo.setAttribute("position", new T.Float32BufferAttribute(buf, 3));
-      geo.computeVertexNormals();
-      add(geo, mats[k - 1]);
-    }
+      if (k) g.addGroup((k - 1) * samples * 6, samples * 6, mats[k - 1]);
+    });
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    const mesh = new T.Mesh(g, materials);
+    group.add(mesh);
   }
   shell(
     [
@@ -102,7 +105,7 @@ export function craft(scene) {
       [-2.49, 1.38, 0.28, 0.05],
       [-2.29, 1.435, 0.49, 0.08],
       [-0.95, 1.765, 0.67, 0.38],
-      [-0.79, 1.78, 0.66, 0.39],
+      [-0.87, 1.78, 0.66, 0.39],
       [-0.12, 1.82, 0.59, 0.36],
       [0.24, 1.8, 0.66, 0.31],
       [1.5, 1.74, 0.53, 0.06],
@@ -135,7 +138,13 @@ export function craft(scene) {
     fins.lineTo(2.12, 1.48);
     fins.closePath();
     let f = add(
-      new T.ExtrudeGeometry(fins, { depth: 0.105, bevelEnabled: false }),
+      new T.ExtrudeGeometry(fins, {
+        depth: 0.105,
+        bevelEnabled: true,
+        bevelSegments: 3,
+        bevelSize: 0.012,
+        bevelThickness: 0.012,
+      }),
       2,
       0,
       0,
@@ -154,7 +163,7 @@ export function craft(scene) {
       [-0.455, 0.25, 0.25, 0.07, 5],
       [-0.5, 0.17, 0.17, 0.02, 6],
     ]) {
-      let e = add(new T.CylinderGeometry(q, r, len, 12), i, x, 1.28, s * 1.82);
+      let e = add(new T.CylinderGeometry(q, r, len, 48), i, x, 1.28, s * 1.82);
       e.rotation.z = -Math.PI / 2;
     }
     for (let i = 0; i < 6; i++)
@@ -170,6 +179,177 @@ export function craft(scene) {
       box(1, x + Math.sign(x) * 0.15, 0.081, z, 0.64, 0.16, 0.32);
       box(2, x + Math.sign(x) * 0.15, 0.17, z, 0.36, 0.04, 0.31);
     }
+  }
+  // Surface markings, insulation gaps, and reflected highlights.
+  for (const i of [0, 1, 2, 4, 5]) {
+    materials[i].onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        "varying vec3 localPos;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nlocalPos=position;",
+        );
+      shader.fragmentShader =
+        "varying vec3 localPos;\n" +
+        shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `
+      #include <color_fragment>
+      vec2 coord=vec2(localPos.x*1.24+localPos.y*.117,localPos.y*2.1+localPos.z*.72);
+      vec2 border=abs(fract(coord+.37)-.5);
+      vec2 aa=max(fwidth(coord),vec2(.0001));
+      vec2 lines=1.-smoothstep(vec2(0.),aa+vec2(.006,.009),border);
+      float line=max(lines.x*min(1.,.018/aa.x),lines.y*min(1.,.019/aa.y));
+      diffuseColor.rgb*=1.-line*.52;
+      diffuseColor.rgb*=.93+.062*sin(120.*floor(coord.x-.13)+28.*floor(coord.y-.13));
+      `,
+        );
+    };
+  }
+  const halo = document.createElement("canvas");
+  halo.width = halo.height = 128;
+  let hg = halo.getContext("2d"),
+    hgFill = hg.createRadialGradient(64, 64, 0, 64, 64, 64);
+  hgFill.addColorStop(0, "#eaffff");
+  hgFill.addColorStop(0.24, "#65feff95");
+  hgFill.addColorStop(0.56, "#00bff82e");
+  hgFill.addColorStop(1, "#00b7ff00");
+  hg.fillStyle = hgFill;
+  hg.fillRect(0, 0, 128, 128);
+  const haloMat = new T.SpriteMaterial({
+    map: new T.CanvasTexture(halo),
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    opacity: 0.74,
+  });
+  const beacon = (x, y, z, size) => {
+    let o = new T.Sprite(haloMat);
+    o.scale.set(size, size, 1);
+    o.position.set(x, y, z);
+    group.add(o);
+  };
+  function rod(i, a, b, r) {
+    let v = new T.Vector3(...b).sub(new T.Vector3(...a)),
+      o = add(new T.CylinderGeometry(r, r, v.length(), 12), i);
+    o.position.copy(new T.Vector3(...a)).addScaledVector(v, 0.5);
+    o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v.normalize());
+  }
+  for (let s of [-1, 1]) {
+    const hub = s * 1.82;
+    for (let [x, r, tube, material] of [
+      [-0.529, 0.238, 0.03, 4],
+      [-0.55, 0.179, 0.013, 6],
+      [-0.48, 0.29, 0.019, 1],
+      [-0.21, 0.366, 0.018, 1],
+      [0.11, 0.377, 0.019, 4],
+      [1.45, 0.392, 0.025, 1],
+      [1.91, 0.377, 0.019, 4],
+      [2.34, 0.24, 0.016, 6],
+    ]) {
+      let trim = add(
+        new T.TorusGeometry(r, tube, 8, 48),
+        material,
+        x,
+        1.28,
+        hub,
+      );
+      trim.rotation.y = Math.PI * 0.5;
+    }
+    for (let j = 0; j < 18; j++) {
+      let a = (j * Math.PI) / 9;
+      let vane = box(
+        4,
+        -0.528,
+        1.28 + 0.123 * Math.cos(a),
+        hub + 0.123 * Math.sin(a),
+        0.022,
+        0.09,
+        0.014,
+      );
+      vane.rotation.x = a;
+    }
+    let plug = add(new T.SphereGeometry(0.084, 24, 12), 1, -0.546, 1.28, hub);
+    plug.scale.x = 0.6;
+    beacon(-0.644, 1.28, hub, 0.83);
+    beacon(2.41, 1.28, hub, 1.18);
+    beacon(0.97, 1.26, s * 3.365, 0.36);
+    box(1, 1.42, 1.369, s * 3.16, 0.75, 0.022, 0.22);
+    box(4, 1.42, 1.392, s * 3.16, 0.61, 0.022, 0.19);
+    for (let j = 0; j < 3; j++)
+      box(
+        5,
+        -1.43 - j * 0.1,
+        1.177,
+        s * (0.903 - j * 0.019),
+        0.044,
+        0.124,
+        0.032,
+        -0.31,
+      );
+    rod(4, [-2.26, 1.48, s * 0.489], [-0.97, 1.94, s * 0.626], 0.016);
+    rod(1, [-0.97, 1.94, s * 0.626], [-0.13, 1.965, s * 0.57], 0.024);
+    rod(4, [-0.35, 1.22, s * 1.1], [0.66, 1.24, s * 1.114], 0.038);
+    rod(2, [-2.39, 1.22, s * 0.71], [-0.39, 1.25, s * 1.09], 0.021);
+    rod(1, [-1.92, 0.99, s * 0.42], [-1.39, 0.61, s * 0.42], 0.068);
+    rod(4, [-1.4, 0.61, s * 0.42], [-1.82, 0.25, s * 0.42], 0.039);
+    rod(4, [1.1, 0.29, s * 1.26], [0.54, 1.07, s * 1.28], 0.066);
+    for (let x of [-1.94, 1.13]) {
+      let z = (x < 0 ? 0.42 : 1.26) * s;
+      add(
+        new T.CylinderGeometry(0.145, 0.125, 0.23, 24),
+        1,
+        x,
+        0.71,
+        z,
+      ).rotation.z = x < 0 ? 0.32 : -0.32;
+      add(
+        new T.CylinderGeometry(0.094, 0.094, 0.28, 24),
+        4,
+        x,
+        0.446,
+        z,
+      ).rotation.z = x < 0 ? 0.32 : -0.32;
+      let joint = add(
+        new T.CylinderGeometry(0.077, 0.077, 0.204, 24),
+        2,
+        x,
+        0.33,
+        z,
+      );
+      joint.rotation.x = Math.PI * 0.5;
+      box(5, x + Math.sign(x) * 0.15, 0.052, z, 0.69, 0.06, 0.35);
+    }
+    let plate = document.createElement("canvas");
+    plate.width = 512;
+    plate.height = 512;
+    let g = plate.getContext("2d");
+    g.fillStyle = "#f9f7ed";
+    g.fillRect(0, 32, 512, 50);
+    g.fillRect(0, 102, 512, 14);
+    g.font = "900 italic 208px Arial";
+    g.fillText("07", 149, 345);
+    g.fillStyle = "#182335";
+    g.fillRect(16, 385, 462, 84);
+    g.fillStyle = "#f9faff";
+    g.font = "bold 50px Arial";
+    g.fillText("R W   /   S C O U T", 42, 445);
+    let paint = new T.CanvasTexture(plate);
+    paint.colorSpace = T.SRGBColorSpace;
+    paint.anisotropy = 8;
+    let decal = new T.Mesh(
+      new T.PlaneGeometry(0.49, 0.49),
+      new T.MeshStandardMaterial({
+        map: paint,
+        transparent: true,
+        depthWrite: false,
+        roughness: 0.4,
+      }),
+    );
+    decal.position.set(2.05, 2.34 - s * 0.015, s * 1.496 + 0.056);
+    decal.rotation.x = s * 0.27;
+    if (s < 0) decal.rotateY(Math.PI);
+    group.add(decal);
   }
   let light = new T.DirectionalLight(0xffedce, 3.1);
   light.position.set(-5, 6, 2);
@@ -199,8 +379,8 @@ export function craft(scene) {
   return (x, y, z, sun, show) => {
     group.visible = show;
     group.position.set(x, y, z);
-    light.intensity = 3.1 * sun;
+    light.intensity = 2.8 * sun;
     ambient.intensity = 0.22 + 1.36 * sun;
-    scene.environmentIntensity = 0.12 + 0.48 * sun;
+    scene.environmentIntensity = 0.12 + 0.64 * sun;
   };
 }
